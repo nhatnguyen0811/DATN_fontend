@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, RotateCcw, Ban, Trash2 } from 'lucide-react';
+import { Plus, RotateCcw, Ban, Trash2, UserPlus } from 'lucide-react';
 import { phieuMuonService, phieuTraService } from '../services/nghiepVuService';
 import { banDocService, nhanVienService } from '../services/nguoiDungService';
 import { banSaoSachService } from '../services/sachService';
 import authService from '../services/authService';
 import thongKeService from '../services/thongKeService';
+import { sanitizePhoneInput, validateBanDocForm } from '../services/validation';
 import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import ModalForm from '../components/ModalForm';
@@ -12,6 +13,9 @@ import StatusBadge from '../components/StatusBadge';
 import AlertBanner from '../components/AlertBanner';
 
 export default function MuonTraPage() {
+  const currentUser = authService.getCurrentUser();
+  const isManager = authService.isManager();
+
   const [tab, setTab] = useState('phieuMuon');
   const [phieuMuons, setPhieuMuons] = useState([]);
   const [phieuTras, setPhieuTras] = useState([]);
@@ -24,12 +28,55 @@ export default function MuonTraPage() {
   const [success, setSuccess] = useState('');
 
   const [muonModal, setMuonModal] = useState(false);
-  const [muonForm, setMuonForm] = useState({ code: '', banDocId: '', nhanVienId: '', soNgayMuon: 14, danhSachBanSaoId: [] });
+  const [muonModalError, setMuonModalError] = useState('');
+  const [muonForm, setMuonForm] = useState({
+    code: '',
+    banDocId: '',
+    nhanVienId: currentUser?.nhanVienId || '',
+    soNgayMuon: 14,
+    danhSachBanSaoId: [],
+  });
   const [traModal, setTraModal] = useState(false);
-  const [traForm, setTraForm] = useState({ code: '', chiTietMuonId: '', nhanVienId: '', trangThaiTra: 'Đã trả', ghiChu: '' });
+  const [traForm, setTraForm] = useState({
+    code: '',
+    chiTietMuonId: '',
+    nhanVienId: currentUser?.nhanVienId || '',
+    trangThaiTra: 'Đã trả',
+    ghiChu: '',
+  });
+  const [quickBanDocModal, setQuickBanDocModal] = useState(false);
+  const [quickBanDocForm, setQuickBanDocForm] = useState({
+    hoTen: '',
+    gioiTinh: 'Nam',
+    soDienThoai: '',
+    email: '',
+    ngaySinh: '',
+    ngayHetHan: '',
+    diaChi: '',
+  });
+  const [quickBanDocSubmitting, setQuickBanDocSubmitting] = useState(false);
+  const [quickBanDocError, setQuickBanDocError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const isManager = authService.isManager();
+  const resolveCurrentNhanVienId = (nvList = nhanViens) => {
+    if (currentUser?.nhanVienId && nvList.some((nv) => nv.id === currentUser.nhanVienId)) {
+      return currentUser.nhanVienId;
+    }
+    if (currentUser?.tenNhanVien) {
+      const matched = nvList.find(
+        (nv) => nv.hoTen?.trim().toLowerCase() === currentUser.tenNhanVien.trim().toLowerCase()
+      );
+      if (matched) return matched.id;
+    }
+    return currentUser?.nhanVienId || '';
+  };
+
+  const defaultNhanVienId = resolveCurrentNhanVienId();
+  const lockedToCurrentStaff = !isManager && Boolean(defaultNhanVienId);
+  const currentNhanVienObj = nhanViens.find((nv) => nv.id === defaultNhanVienId);
+  const currentNhanVienLabel = currentNhanVienObj
+    ? `${currentNhanVienObj.code} - ${currentNhanVienObj.hoTen}`
+    : currentUser?.tenNhanVien || currentUser?.tenDangNhap || '';
 
   const loadData = async () => {
     setLoading(true);
@@ -43,12 +90,19 @@ export default function MuonTraPage() {
         nhanVienService.getAll(),
         banSaoSachService.getAll({ tinhTrang: 'Sẵn sàng' }),
       ]);
+      const nvList = nv || [];
       setPhieuMuons(pm || []);
       setPhieuTras(pt || []);
       setLichSu(ls || []);
       setBanDocs(bd || []);
-      setNhanViens(nv || []);
+      setNhanViens(nvList);
       setBanSaoSanSangs(bs || []);
+
+      const resolvedId = resolveCurrentNhanVienId(nvList);
+      if (resolvedId) {
+        setMuonForm((prev) => ({ ...prev, nhanVienId: prev.nhanVienId || resolvedId }));
+        setTraForm((prev) => ({ ...prev, nhanVienId: prev.nhanVienId || resolvedId }));
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -59,6 +113,79 @@ export default function MuonTraPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const openMuonModal = () => {
+    setError('');
+    setMuonModalError('');
+    setMuonForm({
+      code: '',
+      banDocId: '',
+      nhanVienId: defaultNhanVienId,
+      soNgayMuon: 14,
+      danhSachBanSaoId: [],
+    });
+    setMuonModal(true);
+  };
+
+  const openTraModal = () => {
+    setError('');
+    setTraForm({
+      code: '',
+      chiTietMuonId: '',
+      nhanVienId: defaultNhanVienId,
+      trangThaiTra: 'Đã trả',
+      ghiChu: '',
+    });
+    setTraModal(true);
+  };
+
+  const openQuickBanDocModal = () => {
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
+    setQuickBanDocError('');
+    setQuickBanDocForm({
+      hoTen: '',
+      gioiTinh: 'Nam',
+      soDienThoai: '',
+      email: '',
+      ngaySinh: '',
+      ngayHetHan: nextYear.toISOString().slice(0, 10),
+      diaChi: '',
+    });
+    setQuickBanDocModal(true);
+  };
+
+  const handleQuickCreateBanDoc = async (e) => {
+    e.preventDefault();
+    const validationErr = validateBanDocForm(quickBanDocForm);
+    if (validationErr) {
+      setQuickBanDocError(validationErr);
+      return;
+    }
+    setQuickBanDocSubmitting(true);
+    setQuickBanDocError('');
+    try {
+      const created = await banDocService.create({
+        code: null,
+        hoTen: quickBanDocForm.hoTen.trim(),
+        gioiTinh: quickBanDocForm.gioiTinh,
+        soDienThoai: quickBanDocForm.soDienThoai ? quickBanDocForm.soDienThoai.trim() : null,
+        email: quickBanDocForm.email ? quickBanDocForm.email.trim() : null,
+        ngaySinh: quickBanDocForm.ngaySinh || null,
+        ngayHetHan: quickBanDocForm.ngayHetHan || null,
+        diaChi: quickBanDocForm.diaChi || null,
+        trangThai: 'Hoạt động',
+      });
+      setBanDocs((prev) => [...prev, created]);
+      setMuonForm((prev) => ({ ...prev, banDocId: created.id }));
+      setSuccess(`Đã thêm nhanh bạn đọc "${created.hoTen}" (${created.code}) và chọn sẵn vào phiếu mượn.`);
+      setQuickBanDocModal(false);
+    } catch (err) {
+      setQuickBanDocError(err.message);
+    } finally {
+      setQuickBanDocSubmitting(false);
+    }
+  };
 
   const toggleBanSao = (id) => {
     setMuonForm((prev) => ({
@@ -72,25 +199,33 @@ export default function MuonTraPage() {
   const handleLapPhieu = async (e) => {
     e.preventDefault();
     if (muonForm.danhSachBanSaoId.length === 0) {
-      setError('Vui lòng chọn ít nhất một bản sao sách sẵn sàng.');
+      setMuonModalError('Vui lòng chọn ít nhất một bản sao sách sẵn sàng.');
       return;
     }
+    const nhanVienIdToSubmit = lockedToCurrentStaff ? defaultNhanVienId : muonForm.nhanVienId;
     setSubmitting(true);
+    setMuonModalError('');
     setError('');
     try {
       await phieuMuonService.lapPhieuMuon({
         code: muonForm.code || null,
         banDocId: muonForm.banDocId,
-        nhanVienId: muonForm.nhanVienId,
+        nhanVienId: nhanVienIdToSubmit,
         soNgayMuon: Number(muonForm.soNgayMuon),
         danhSachBanSaoId: muonForm.danhSachBanSaoId,
       });
       setSuccess('Lập phiếu mượn thành công.');
       setMuonModal(false);
-      setMuonForm({ code: '', banDocId: '', nhanVienId: '', soNgayMuon: 14, danhSachBanSaoId: [] });
+      setMuonForm({
+        code: '',
+        banDocId: '',
+        nhanVienId: defaultNhanVienId,
+        soNgayMuon: 14,
+        danhSachBanSaoId: [],
+      });
       loadData();
     } catch (err) {
-      setError(err.message);
+      setMuonModalError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -98,19 +233,26 @@ export default function MuonTraPage() {
 
   const handleTraSach = async (e) => {
     e.preventDefault();
+    const nhanVienIdToSubmit = lockedToCurrentStaff ? defaultNhanVienId : traForm.nhanVienId;
     setSubmitting(true);
     setError('');
     try {
       await phieuTraService.traSach({
         code: traForm.code || null,
         chiTietMuonId: traForm.chiTietMuonId,
-        nhanVienId: traForm.nhanVienId,
+        nhanVienId: nhanVienIdToSubmit,
         trangThaiTra: traForm.trangThaiTra,
         ghiChu: traForm.ghiChu || null,
       });
       setSuccess('Ghi nhận trả sách thành công.');
       setTraModal(false);
-      setTraForm({ code: '', chiTietMuonId: '', nhanVienId: '', trangThaiTra: 'Đã trả', ghiChu: '' });
+      setTraForm({
+        code: '',
+        chiTietMuonId: '',
+        nhanVienId: defaultNhanVienId,
+        trangThaiTra: 'Đã trả',
+        ghiChu: '',
+      });
       loadData();
     } catch (err) {
       setError(err.message);
@@ -154,11 +296,11 @@ export default function MuonTraPage() {
         subtitle="Lập phiếu mượn, ghi nhận trả sách và theo dõi lịch sử lưu thông"
         actions={
           <>
-            <button type="button" className="btn btn-primary" onClick={() => setMuonModal(true)}>
+            <button type="button" className="btn btn-primary" onClick={openMuonModal}>
               <Plus size={16} />
               Lập phiếu mượn
             </button>
-            <button type="button" className="btn btn-success" onClick={() => setTraModal(true)}>
+            <button type="button" className="btn btn-success" onClick={openTraModal}>
               <RotateCcw size={16} />
               Trả sách
             </button>
@@ -253,33 +395,38 @@ export default function MuonTraPage() {
         open={muonModal}
         title="Lập phiếu mượn sách"
         submitText="Tạo phiếu mượn"
-        onClose={() => setMuonModal(false)}
+        onClose={() => {
+          setMuonModal(false);
+          setMuonModalError('');
+        }}
         onSubmit={handleLapPhieu}
         submitting={submitting}
+        confirmOnSubmit={true}
+        onBeforeConfirm={() => {
+          if (muonForm.danhSachBanSaoId.length === 0) {
+            setMuonModalError('Vui lòng chọn ít nhất một bản sao sách sẵn sàng.');
+            return false;
+          }
+          setMuonModalError('');
+          return true;
+        }}
+        confirmTitle="Xác nhận lập phiếu mượn"
+        confirmMessage={() => {
+          const selectedBd = banDocs.find((bd) => bd.id === muonForm.banDocId);
+          const bdLabel = selectedBd ? `${selectedBd.hoTen} (${selectedBd.code})` : 'đã chọn';
+          return `Bạn có chắc chắn muốn lập phiếu mượn ${muonForm.danhSachBanSaoId.length} bản sao cho bạn đọc ${bdLabel} trong ${muonForm.soNgayMuon} ngày không?`;
+        }}
       >
+        <AlertBanner type="error" message={muonModalError} onClose={() => setMuonModalError('')} />
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã phiếu (để trống để tự sinh)</label>
-            <input
-              className="form-input"
-              value={muonForm.code}
-              onChange={(e) => setMuonForm({ ...muonForm, code: e.target.value })}
-              placeholder="VD: PM001"
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Số ngày mượn *</label>
-            <input
-              className="form-input"
-              type="number"
-              min="1"
-              required
-              value={muonForm.soNgayMuon}
-              onChange={(e) => setMuonForm({ ...muonForm, soNgayMuon: e.target.value })}
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Bạn đọc *</label>
+          <div className="form-group full">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <label className="form-label">Bạn đọc *</label>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={openQuickBanDocModal}>
+                <UserPlus size={14} />
+                Thêm nhanh bạn đọc
+              </button>
+            </div>
             <select
               className="form-select"
               required
@@ -295,20 +442,42 @@ export default function MuonTraPage() {
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label">Nhân viên lập *</label>
-            <select
-              className="form-select"
+            <label className="form-label">Số ngày mượn *</label>
+            <input
+              className="form-input"
+              type="number"
+              min="1"
               required
-              value={muonForm.nhanVienId}
-              onChange={(e) => setMuonForm({ ...muonForm, nhanVienId: e.target.value })}
-            >
-              <option value="">-- Chọn nhân viên --</option>
-              {nhanViens.map((nv) => (
-                <option key={nv.id} value={nv.id}>
-                  {nv.code} - {nv.hoTen}
-                </option>
-              ))}
-            </select>
+              value={muonForm.soNgayMuon}
+              onChange={(e) => setMuonForm({ ...muonForm, soNgayMuon: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Nhân viên lập *</label>
+            {lockedToCurrentStaff ? (
+              <input
+                className="form-input"
+                type="text"
+                value={currentNhanVienLabel}
+                disabled
+                readOnly
+                style={{ backgroundColor: 'var(--color-neutral-bg)', cursor: 'not-allowed' }}
+              />
+            ) : (
+              <select
+                className="form-select"
+                required
+                value={muonForm.nhanVienId}
+                onChange={(e) => setMuonForm({ ...muonForm, nhanVienId: e.target.value })}
+              >
+                <option value="">-- Chọn nhân viên --</option>
+                {nhanViens.map((nv) => (
+                  <option key={nv.id} value={nv.id}>
+                    {nv.code} - {nv.hoTen}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div className="form-group full">
             <label className="form-label">Chọn bản sao sẵn sàng *</label>
@@ -351,6 +520,9 @@ export default function MuonTraPage() {
         onClose={() => setTraModal(false)}
         onSubmit={handleTraSach}
         submitting={submitting}
+        confirmOnSubmit={true}
+        confirmTitle="Xác nhận ghi nhận trả sách"
+        confirmMessage={`Bạn có chắc chắn muốn tạo phiếu trả sách với tình trạng "${traForm.trangThaiTra}" không?`}
       >
         <div className="form-grid">
           <div className="form-group full">
@@ -371,19 +543,30 @@ export default function MuonTraPage() {
           </div>
           <div className="form-group">
             <label className="form-label">Nhân viên tiếp nhận *</label>
-            <select
-              className="form-select"
-              required
-              value={traForm.nhanVienId}
-              onChange={(e) => setTraForm({ ...traForm, nhanVienId: e.target.value })}
-            >
-              <option value="">-- Chọn nhân viên --</option>
-              {nhanViens.map((nv) => (
-                <option key={nv.id} value={nv.id}>
-                  {nv.code} - {nv.hoTen}
-                </option>
-              ))}
-            </select>
+            {lockedToCurrentStaff ? (
+              <input
+                className="form-input"
+                type="text"
+                value={currentNhanVienLabel}
+                disabled
+                readOnly
+                style={{ backgroundColor: 'var(--color-neutral-bg)', cursor: 'not-allowed' }}
+              />
+            ) : (
+              <select
+                className="form-select"
+                required
+                value={traForm.nhanVienId}
+                onChange={(e) => setTraForm({ ...traForm, nhanVienId: e.target.value })}
+              >
+                <option value="">-- Chọn nhân viên --</option>
+                {nhanViens.map((nv) => (
+                  <option key={nv.id} value={nv.id}>
+                    {nv.code} - {nv.hoTen}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div className="form-group">
             <label className="form-label">Tình trạng trả *</label>
@@ -408,7 +591,102 @@ export default function MuonTraPage() {
           </div>
         </div>
       </ModalForm>
+
+      <ModalForm
+        open={quickBanDocModal}
+        title="Thêm nhanh bạn đọc"
+        submitText="Lưu & Chọn bạn đọc"
+        zIndex={1100}
+        onClose={() => setQuickBanDocModal(false)}
+        onSubmit={handleQuickCreateBanDoc}
+        submitting={quickBanDocSubmitting}
+        confirmOnSubmit={true}
+        onBeforeConfirm={() => {
+          const validationErr = validateBanDocForm(quickBanDocForm);
+          if (validationErr) {
+            setQuickBanDocError(validationErr);
+            return false;
+          }
+          setQuickBanDocError('');
+          return true;
+        }}
+        confirmTitle="Xác nhận thêm nhanh bạn đọc"
+        confirmMessage={`Bạn có chắc chắn muốn thêm nhanh bạn đọc "${quickBanDocForm.hoTen.trim()}" và chọn vào phiếu mượn không?`}
+      >
+        <AlertBanner type="error" message={quickBanDocError} onClose={() => setQuickBanDocError('')} />
+        <div className="form-grid">
+          <div className="form-group full">
+            <label className="form-label">Họ tên *</label>
+            <input
+              className="form-input"
+              required
+              value={quickBanDocForm.hoTen}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, hoTen: e.target.value })}
+              placeholder="Nhập họ tên bạn đọc"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Số điện thoại</label>
+            <input
+              className="form-input"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="0987654321"
+              value={quickBanDocForm.soDienThoai}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, soDienThoai: sanitizePhoneInput(e.target.value) })}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Email</label>
+            <input
+              className="form-input"
+              type="text"
+              placeholder="ten@gmail.com"
+              value={quickBanDocForm.email}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, email: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Giới tính</label>
+            <select
+              className="form-select"
+              value={quickBanDocForm.gioiTinh}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, gioiTinh: e.target.value })}
+            >
+              <option value="Nam">Nam</option>
+              <option value="Nữ">Nữ</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Ngày sinh</label>
+            <input
+              className="form-input"
+              type="date"
+              value={quickBanDocForm.ngaySinh}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, ngaySinh: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Ngày hết hạn thẻ</label>
+            <input
+              className="form-input"
+              type="date"
+              value={quickBanDocForm.ngayHetHan}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, ngayHetHan: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Địa chỉ</label>
+            <input
+              className="form-input"
+              value={quickBanDocForm.diaChi}
+              onChange={(e) => setQuickBanDocForm({ ...quickBanDocForm, diaChi: e.target.value })}
+            />
+          </div>
+        </div>
+      </ModalForm>
     </div>
   );
 }
-

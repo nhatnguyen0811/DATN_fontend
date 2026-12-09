@@ -14,6 +14,7 @@ const ENDPOINTS = {
   DAT_TRUOC: '/dat-truoc',
   PHIEU_PHAT: '/phieu-phat',
   NHA_CUNG_CAP: '/nha-cung-cap',
+  KE_SACH: '/ke-sach',
   PHIEU_NHAP: '/phieu-nhap',
   THONG_KE: {
     SACH: '/thong-ke/sach',

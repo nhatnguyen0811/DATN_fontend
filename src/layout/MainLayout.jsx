@@ -29,7 +29,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/sach', label: 'Đầu sách', icon: BookOpen },
       { to: '/ban-sao-sach', label: 'Bản sao & Mã vạch', icon: Barcode },
-      { to: '/danh-muc', label: 'Danh mục & NCC', icon: FolderKanban },
+      { to: '/danh-muc', label: 'Danh mục, Kệ & NCC', icon: FolderKanban },
       { to: '/nhap-sach', label: 'Phiếu nhập sách', icon: PackagePlus },
     ],
   },

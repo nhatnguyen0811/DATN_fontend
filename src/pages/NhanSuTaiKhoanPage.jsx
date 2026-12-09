@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { nhanVienService, taiKhoanService } from '../services/nguoiDungService';
+import { sanitizePhoneInput, validateContactFields } from '../services/validation';
 import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import ModalForm from '../components/ModalForm';
@@ -17,6 +18,7 @@ export default function NhanSuTaiKhoanPage() {
 
   const [nvModal, setNvModal] = useState(false);
   const [nvEditingId, setNvEditingId] = useState(null);
+  const [nvModalError, setNvModalError] = useState('');
   const [nvForm, setNvForm] = useState({ code: '', hoTen: '', gioiTinh: 'Nam', soDienThoai: '', email: '', chucVu: 'Nhân viên' });
 
   const [tkModal, setTkModal] = useState(false);
@@ -43,20 +45,33 @@ export default function NhanSuTaiKhoanPage() {
 
   const handleSaveNhanVien = async (e) => {
     e.preventDefault();
+    const contactErr = validateContactFields(nvForm);
+    if (contactErr) {
+      setNvModalError(contactErr);
+      return;
+    }
     setSubmitting(true);
+    setNvModalError('');
     setError('');
     try {
+      const payload = {
+        ...nvForm,
+        code: nvEditingId ? (nvForm.code || null) : null,
+        hoTen: nvForm.hoTen.trim(),
+        soDienThoai: nvForm.soDienThoai ? nvForm.soDienThoai.trim() : null,
+        email: nvForm.email ? nvForm.email.trim() : null,
+      };
       if (nvEditingId) {
-        await nhanVienService.update(nvEditingId, nvForm);
+        await nhanVienService.update(nvEditingId, payload);
         setSuccess('Cập nhật nhân viên thành công.');
       } else {
-        await nhanVienService.create(nvForm);
+        await nhanVienService.create(payload);
         setSuccess('Thêm nhân viên thành công.');
       }
       setNvModal(false);
       loadData();
     } catch (err) {
-      setError(err.message);
+      setNvModalError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -69,6 +84,7 @@ export default function NhanSuTaiKhoanPage() {
     try {
       await taiKhoanService.create({
         ...tkForm,
+        code: null,
         nhanVienId: tkForm.nhanVienId || null,
       });
       setSuccess('Tạo tài khoản thành công.');
@@ -94,6 +110,7 @@ export default function NhanSuTaiKhoanPage() {
               className="btn btn-primary"
               onClick={() => {
                 setNvEditingId(null);
+                setNvModalError('');
                 setNvForm({ code: '', hoTen: '', gioiTinh: 'Nam', soDienThoai: '', email: '', chucVu: 'Nhân viên' });
                 setNvModal(true);
               }}
@@ -140,6 +157,7 @@ export default function NhanSuTaiKhoanPage() {
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   setNvEditingId(row.id);
+                  setNvModalError('');
                   setNvForm({
                     code: row.code || '',
                     hoTen: row.hoTen || '',
@@ -206,16 +224,28 @@ export default function NhanSuTaiKhoanPage() {
       <ModalForm
         open={nvModal}
         title={nvEditingId ? 'Cập nhật nhân viên' : 'Thêm nhân viên mới'}
-        onClose={() => setNvModal(false)}
+        onClose={() => {
+          setNvModal(false);
+          setNvModalError('');
+        }}
         onSubmit={handleSaveNhanVien}
         submitting={submitting}
+        confirmOnSubmit={!nvEditingId}
+        onBeforeConfirm={() => {
+          const contactErr = validateContactFields(nvForm);
+          if (contactErr) {
+            setNvModalError(contactErr);
+            return false;
+          }
+          setNvModalError('');
+          return true;
+        }}
+        confirmTitle="Xác nhận thêm nhân viên mới"
+        confirmMessage={`Bạn có chắc chắn muốn thêm nhân viên "${nvForm.hoTen.trim()}" không?`}
       >
+        <AlertBanner type="error" message={nvModalError} onClose={() => setNvModalError('')} />
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã nhân viên *</label>
-            <input className="form-input" required value={nvForm.code} onChange={(e) => setNvForm({ ...nvForm, code: e.target.value })} />
-          </div>
-          <div className="form-group">
+          <div className="form-group full">
             <label className="form-label">Họ tên *</label>
             <input className="form-input" required value={nvForm.hoTen} onChange={(e) => setNvForm({ ...nvForm, hoTen: e.target.value })} />
           </div>
@@ -225,11 +255,25 @@ export default function NhanSuTaiKhoanPage() {
           </div>
           <div className="form-group">
             <label className="form-label">Số điện thoại</label>
-            <input className="form-input" value={nvForm.soDienThoai} onChange={(e) => setNvForm({ ...nvForm, soDienThoai: e.target.value })} />
+            <input
+              className="form-input"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="0987654321"
+              value={nvForm.soDienThoai}
+              onChange={(e) => setNvForm({ ...nvForm, soDienThoai: sanitizePhoneInput(e.target.value) })}
+            />
           </div>
           <div className="form-group full">
             <label className="form-label">Email</label>
-            <input className="form-input" type="email" value={nvForm.email} onChange={(e) => setNvForm({ ...nvForm, email: e.target.value })} />
+            <input
+              className="form-input"
+              type="text"
+              placeholder="ten@gmail.com"
+              value={nvForm.email}
+              onChange={(e) => setNvForm({ ...nvForm, email: e.target.value })}
+            />
           </div>
         </div>
       </ModalForm>
@@ -240,12 +284,11 @@ export default function NhanSuTaiKhoanPage() {
         onClose={() => setTkModal(false)}
         onSubmit={handleCreateTaiKhoan}
         submitting={submitting}
+        confirmOnSubmit={true}
+        confirmTitle="Xác nhận tạo tài khoản"
+        confirmMessage={`Bạn có chắc chắn muốn tạo tài khoản "${tkForm.tenDangNhap.trim()}" với vai trò "${tkForm.vaiTro}" không?`}
       >
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã tài khoản *</label>
-            <input className="form-input" required value={tkForm.code} onChange={(e) => setTkForm({ ...tkForm, code: e.target.value })} />
-          </div>
           <div className="form-group">
             <label className="form-label">Tên đăng nhập *</label>
             <input className="form-input" required value={tkForm.tenDangNhap} onChange={(e) => setTkForm({ ...tkForm, tenDangNhap: e.target.value })} />
@@ -267,7 +310,7 @@ export default function NhanSuTaiKhoanPage() {
               <option value="Quản lý">Quản lý</option>
             </select>
           </div>
-          <div className="form-group full">
+          <div className="form-group">
             <label className="form-label">Liên kết nhân viên</label>
             <select className="form-select" value={tkForm.nhanVienId} onChange={(e) => setTkForm({ ...tkForm, nhanVienId: e.target.value })}>
               <option value="">-- Chọn nhân viên --</option>

@@ -25,5 +25,8 @@ export const phieuPhatService = {
   mienPhat: (id) => axiosClient.patch(`${ENDPOINTS.PHIEU_PHAT}/${id}/mien`),
 };
 
-export const phieuNhapService = createCrudService(ENDPOINTS.PHIEU_NHAP);
+export const phieuNhapService = {
+  ...createCrudService(ENDPOINTS.PHIEU_NHAP),
+  xepKe: (id, payload) => axiosClient.put(`${ENDPOINTS.PHIEU_NHAP}/${id}/xep-ke`, payload),
+};
 

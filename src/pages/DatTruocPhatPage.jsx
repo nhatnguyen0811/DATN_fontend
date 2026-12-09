@@ -213,16 +213,11 @@ export default function DatTruocPhatPage() {
         onClose={() => setDtModal(false)}
         onSubmit={handleCreateDatTruoc}
         submitting={submitting}
+        confirmOnSubmit={true}
+        confirmTitle="Xác nhận tạo phiếu đặt trước"
+        confirmMessage="Bạn có chắc chắn muốn tạo phiếu đặt trước sách này không?"
       >
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã đặt trước (để trống để tự sinh)</label>
-            <input className="form-input" value={dtForm.code} onChange={(e) => setDtForm({ ...dtForm, code: e.target.value })} />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Hạn nhận sách</label>
-            <input className="form-input" type="date" value={dtForm.hanNhan} onChange={(e) => setDtForm({ ...dtForm, hanNhan: e.target.value })} />
-          </div>
           <div className="form-group full">
             <label className="form-label">Bạn đọc *</label>
             <select className="form-select" required value={dtForm.banDocId} onChange={(e) => setDtForm({ ...dtForm, banDocId: e.target.value })}>
@@ -245,6 +240,10 @@ export default function DatTruocPhatPage() {
               ))}
             </select>
           </div>
+          <div className="form-group full">
+            <label className="form-label">Hạn nhận sách</label>
+            <input className="form-input" type="date" value={dtForm.hanNhan} onChange={(e) => setDtForm({ ...dtForm, hanNhan: e.target.value })} />
+          </div>
         </div>
       </ModalForm>
 
@@ -254,23 +253,11 @@ export default function DatTruocPhatPage() {
         onClose={() => setPpModal(false)}
         onSubmit={handleCreatePhieuPhat}
         submitting={submitting}
+        confirmOnSubmit={true}
+        confirmTitle="Xác nhận lập phiếu phạt"
+        confirmMessage={`Bạn có chắc chắn muốn lập phiếu phạt với số tiền ${Number(ppForm.soTien || 0).toLocaleString('vi-VN')} đ không?`}
       >
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã phiếu phạt (để trống để tự sinh)</label>
-            <input className="form-input" value={ppForm.code} onChange={(e) => setPpForm({ ...ppForm, code: e.target.value })} />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Số tiền phạt (VNĐ) *</label>
-            <input
-              className="form-input"
-              type="number"
-              min="0"
-              required
-              value={ppForm.soTien}
-              onChange={(e) => setPpForm({ ...ppForm, soTien: e.target.value })}
-            />
-          </div>
           <div className="form-group full">
             <label className="form-label">Chi tiết mượn *</label>
             <select
@@ -295,6 +282,17 @@ export default function DatTruocPhatPage() {
               value={ppForm.lyDo}
               onChange={(e) => setPpForm({ ...ppForm, lyDo: e.target.value })}
               placeholder="VD: Trả sách quá hạn 5 ngày / Hư hỏng bìa"
+            />
+          </div>
+          <div className="form-group full">
+            <label className="form-label">Số tiền phạt (VNĐ) *</label>
+            <input
+              className="form-input"
+              type="number"
+              min="0"
+              required
+              value={ppForm.soTien}
+              onChange={(e) => setPpForm({ ...ppForm, soTien: e.target.value })}
             />
           </div>
         </div>

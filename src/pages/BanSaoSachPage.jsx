@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { banSaoSachService, sachService } from '../services/sachService';
+import { Pencil, Trash2 } from 'lucide-react';
+import { banSaoSachService } from '../services/sachService';
+import { keSachService } from '../services/danhMucService';
 import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import ModalForm from '../components/ModalForm';
@@ -8,14 +9,15 @@ import StatusBadge from '../components/StatusBadge';
 import AlertBanner from '../components/AlertBanner';
 
 const TINH_TRANG_OPTIONS = ['Sẵn sàng', 'Đang mượn', 'Hư hỏng', 'Mất', 'Thanh lý'];
-const EMPTY_FORM = { code: '', sachId: '', maVach: '', viTri: '', ngayNhap: '', tinhTrang: 'Sẵn sàng' };
+const EMPTY_FORM = { code: '', sachId: '', tenSach: '', maVach: '', viTri: '', ngayNhap: '', tinhTrang: 'Sẵn sàng' };
 
 export default function BanSaoSachPage() {
   const [items, setItems] = useState([]);
-  const [sachs, setSachs] = useState([]);
+  const [keSachs, setKeSachs] = useState([]);
   const [filterTinhTrang, setFilterTinhTrang] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [success, setSuccess] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -26,12 +28,12 @@ export default function BanSaoSachPage() {
     setLoading(true);
     setError('');
     try {
-      const [bsList, sList] = await Promise.all([
+      const [bsList, keList] = await Promise.all([
         banSaoSachService.getAll(tinhTrang ? { tinhTrang } : undefined),
-        sachService.getAll(),
+        keSachService.getAll(),
       ]);
       setItems(bsList || []);
-      setSachs(sList || []);
+      setKeSachs(keList || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -43,17 +45,13 @@ export default function BanSaoSachPage() {
     loadData('');
   }, []);
 
-  const openCreate = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setModalOpen(true);
-  };
-
   const openEdit = (row) => {
     setEditingId(row.id);
+    setModalError('');
     setForm({
       code: row.code || '',
       sachId: row.sachId || '',
+      tenSach: row.tenSach || '',
       maVach: row.maVach || '',
       viTri: row.viTri || '',
       ngayNhap: row.ngayNhap || '',
@@ -64,21 +62,25 @@ export default function BanSaoSachPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!editingId) return;
     setSubmitting(true);
+    setModalError('');
     setError('');
     try {
-      const payload = { ...form, ngayNhap: form.ngayNhap || null };
-      if (editingId) {
-        await banSaoSachService.update(editingId, payload);
-        setSuccess('Cập nhật bản sao thành công.');
-      } else {
-        await banSaoSachService.create(payload);
-        setSuccess('Thêm bản sao mới thành công.');
-      }
+      const payload = {
+        code: form.code || null,
+        sachId: form.sachId,
+        maVach: form.maVach || null,
+        viTri: form.viTri ? form.viTri.trim() : null,
+        ngayNhap: form.ngayNhap || null,
+        tinhTrang: form.tinhTrang,
+      };
+      await banSaoSachService.update(editingId, payload);
+      setSuccess(`Cập nhật vị trí kệ / tình trạng bản sao "${form.code}" thành công.`);
       setModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message);
+      setModalError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -99,13 +101,7 @@ export default function BanSaoSachPage() {
     <div>
       <PageHeader
         title="Bản sao & Kho sách"
-        subtitle="Quản lý bản sao vật lý theo mã bản sao, mã vạch, vị trí kệ và tình trạng"
-        actions={
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            <Plus size={16} />
-            Thêm bản sao
-          </button>
-        }
+        subtitle="Bản sao được tạo tự động từ Phiếu nhập sách — tra cứu mã vạch, xếp vị trí kệ và cập nhật tình trạng"
       />
 
       <AlertBanner type="error" message={error} onClose={() => setError('')} />
@@ -142,10 +138,10 @@ export default function BanSaoSachPage() {
         ]}
         renderActions={(row) => (
           <>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(row)}>
+            <button type="button" className="btn btn-secondary btn-sm" title="Cập nhật kệ / tình trạng" onClick={() => openEdit(row)}>
               <Pencil size={14} />
             </button>
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(row)}>
+            <button type="button" className="btn btn-danger btn-sm" title="Xóa bản sao" onClick={() => handleDelete(row)}>
               <Trash2 size={14} />
             </button>
           </>
@@ -154,56 +150,43 @@ export default function BanSaoSachPage() {
 
       <ModalForm
         open={modalOpen}
-        title={editingId ? 'Cập nhật bản sao' : 'Thêm bản sao mới'}
-        onClose={() => setModalOpen(false)}
+        title={`Cập nhật bản sao ${form.code}`}
+        onClose={() => {
+          setModalOpen(false);
+          setModalError('');
+        }}
         onSubmit={handleSubmit}
         submitting={submitting}
+        confirmOnSubmit={false}
       >
+        <AlertBanner type="error" message={modalError} onClose={() => setModalError('')} />
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã bản sao (Unique) *</label>
-            <input
-              className="form-input"
-              required
-              value={form.code}
-              onChange={(e) => setForm({ ...form, code: e.target.value })}
-              placeholder="VD: BS0007"
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Mã vạch (Unique) *</label>
-            <input
-              className="form-input"
-              required
-              value={form.maVach}
-              onChange={(e) => setForm({ ...form, maVach: e.target.value })}
-              placeholder="VD: BC-BS0007"
-            />
-          </div>
           <div className="form-group full">
-            <label className="form-label">Đầu sách *</label>
-            <select
-              className="form-select"
-              required
-              value={form.sachId}
-              onChange={(e) => setForm({ ...form, sachId: e.target.value })}
-            >
-              <option value="">-- Chọn đầu sách --</option>
-              {sachs.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} - {s.tenSach}
-                </option>
-              ))}
-            </select>
+            <label className="form-label">Đầu sách</label>
+            <input
+              className="form-input"
+              type="text"
+              value={form.tenSach}
+              disabled
+              readOnly
+              style={{ backgroundColor: 'var(--color-neutral-bg)', cursor: 'not-allowed' }}
+            />
           </div>
           <div className="form-group">
             <label className="form-label">Vị trí kệ</label>
-            <input
-              className="form-input"
-              value={form.viTri}
+            <select
+              className="form-select"
+              value={keSachs.some((k) => k.tenKe === form.viTri) ? form.viTri : ''}
               onChange={(e) => setForm({ ...form, viTri: e.target.value })}
-              placeholder="VD: Kệ A2"
-            />
+            >
+              <option value="">-- Chọn kệ sách --</option>
+              {keSachs.map((ke) => (
+                <option key={ke.id} value={ke.tenKe}>
+                  {ke.tenKe}
+                  {ke.khuVuc ? ` (${ke.khuVuc})` : ''} — Trống {ke.conTrong}/{ke.sucChua}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="form-group">
             <label className="form-label">Ngày nhập</label>
@@ -233,4 +216,3 @@ export default function BanSaoSachPage() {
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Lock, Unlock } from 'lucide-react';
 import { banDocService } from '../services/nguoiDungService';
+import { sanitizePhoneInput, validateBanDocForm } from '../services/validation';
 import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import ModalForm from '../components/ModalForm';
@@ -26,7 +27,9 @@ export default function BanDocPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [editingId, setEditingId] = useState(null);
+  const [editingNgayDangKy, setEditingNgayDangKy] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
 
@@ -49,12 +52,16 @@ export default function BanDocPage() {
 
   const openCreate = () => {
     setEditingId(null);
+    setEditingNgayDangKy(null);
+    setModalError('');
     setForm(EMPTY_FORM);
     setModalOpen(true);
   };
 
   const openEdit = (row) => {
     setEditingId(row.id);
+    setEditingNgayDangKy(row.ngayDangKy || null);
+    setModalError('');
     setForm({
       code: row.code || '',
       hoTen: row.hoTen || '',
@@ -71,11 +78,21 @@ export default function BanDocPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const validationErr = validateBanDocForm(form, editingNgayDangKy);
+    if (validationErr) {
+      setModalError(validationErr);
+      return;
+    }
     setSubmitting(true);
+    setModalError('');
     setError('');
     try {
       const payload = {
         ...form,
+        code: editingId ? (form.code || null) : null,
+        hoTen: form.hoTen.trim(),
+        soDienThoai: form.soDienThoai ? form.soDienThoai.trim() : null,
+        email: form.email ? form.email.trim() : null,
         ngaySinh: form.ngaySinh || null,
         ngayHetHan: form.ngayHetHan || null,
       };
@@ -89,7 +106,7 @@ export default function BanDocPage() {
       setModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message);
+      setModalError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -177,23 +194,28 @@ export default function BanDocPage() {
         onClose={() => setModalOpen(false)}
         onSubmit={handleSubmit}
         submitting={submitting}
+        confirmOnSubmit={!editingId}
+        onBeforeConfirm={() => {
+          const validationErr = validateBanDocForm(form, editingNgayDangKy);
+          if (validationErr) {
+            setModalError(validationErr);
+            return false;
+          }
+          setModalError('');
+          return true;
+        }}
+        confirmTitle="Xác nhận thêm bạn đọc mới"
+        confirmMessage={`Bạn có chắc chắn muốn thêm bạn đọc "${form.hoTen.trim()}" không?`}
       >
+        <AlertBanner type="error" message={modalError} onClose={() => setModalError('')} />
         <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Mã bạn đọc (Unique) *</label>
-            <input
-              className="form-input"
-              required
-              value={form.code}
-              onChange={(e) => setForm({ ...form, code: e.target.value })}
-              placeholder="VD: BD004"
-            />
-          </div>
-          <div className="form-group">
+          <div className="form-group full">
             <label className="form-label">Họ tên *</label>
             <input
               className="form-input"
               required
+              minLength={2}
+              maxLength={150}
               value={form.hoTen}
               onChange={(e) => setForm({ ...form, hoTen: e.target.value })}
             />
@@ -223,15 +245,20 @@ export default function BanDocPage() {
             <label className="form-label">Số điện thoại</label>
             <input
               className="form-input"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="0987654321"
               value={form.soDienThoai}
-              onChange={(e) => setForm({ ...form, soDienThoai: e.target.value })}
+              onChange={(e) => setForm({ ...form, soDienThoai: sanitizePhoneInput(e.target.value) })}
             />
           </div>
           <div className="form-group">
             <label className="form-label">Email</label>
             <input
               className="form-input"
-              type="email"
+              type="text"
+              placeholder="ten@gmail.com"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
