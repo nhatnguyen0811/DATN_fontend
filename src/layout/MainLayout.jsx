@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import logo from '../assets/logo.svg';
 import authService, { ROLES } from '../services/authService';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 const NAV_GROUPS = [
   {
@@ -46,8 +47,10 @@ const NAV_GROUPS = [
 export default function MainLayout() {
   const navigate = useNavigate();
   const user = authService.getCurrentUser();
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   const handleLogout = () => {
+    setLogoutConfirmOpen(false);
     authService.logout();
     navigate('/login', { replace: true });
   };
@@ -97,7 +100,7 @@ export default function MainLayout() {
                 </span>
               </div>
             </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogout}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLogoutConfirmOpen(true)}>
               <LogOut size={15} />
               Đăng xuất
             </button>
@@ -108,6 +111,16 @@ export default function MainLayout() {
           <Outlet />
         </main>
       </div>
+
+      <ConfirmDialog
+        open={logoutConfirmOpen}
+        title="Xác nhận đăng xuất"
+        message={`Bạn có chắc chắn muốn đăng xuất khỏi tài khoản "${user?.tenNhanVien || user?.tenDangNhap || ''}" không?`}
+        confirmText="Đăng xuất"
+        cancelText="Ở lại"
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }
